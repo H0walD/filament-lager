@@ -1480,7 +1480,7 @@ function renderUsage() {
           return `<div class="jobRow">${dot(s?.rgba)}
             <span class="usageRoll"><b>${esc(s?.color_name || "Unbekannte Rolle")}</b> <span class="muted">${esc(s ? [s.brand, s.material, s.subtype].filter(Boolean).join(" ") : "")} · Rolle ${u.spool_id}${s?.archived_at ? " · ausgebucht" : ""}</span></span>
             <span class="num">${u.before == null ? "–" : Math.round(u.before) + " g"}</span>
-            <span class="num minus" title="${u.edited ? (u.manual ? "von Hand nachgetragen" : `korrigiert, Bambuddy hatte ${Math.round(u.original)} g`) : ""}">−${Math.round(u.weight_used)} g${u.edited ? " " + ic("edit") : ""}</span>
+            <span class="num minus" title="${u.edited ? (u.manual ? "von Hand nachgetragen" : `${u.autoCali ? "Kalibrierung, automatisch " : ""}korrigiert, Bambuddy hatte ${Math.round(u.original)} g`) : ""}">−${Math.round(u.weight_used)} g${u.edited ? " " + ic("edit") : ""}</span>
             <span class="num"><b>${u.after == null ? "–" : Math.round(u.after) + " g"}</b></span></div>`;
         }).join("")}
       </div></div>`;
@@ -1533,10 +1533,11 @@ function costOf(spoolId, grams, orig) {
 }
 
 function mergeUsage(raw, edits) {
-  const list = raw.map((u) => {
+  const hidden = new Set(edits.hidden || []);
+  const list = raw.filter((u) => !hidden.has(u.id)).map((u) => {
     const fixed = edits.edits?.[String(u.id)];
     return fixed == null ? { ...u, original: u.weight_used }
-      : { ...u, original: u.weight_used, weight_used: fixed, cost: costOf(u.spool_id, fixed, u), edited: true };
+      : { ...u, original: u.weight_used, weight_used: fixed, cost: costOf(u.spool_id, fixed, u), edited: true, autoCali: (edits.auto_cali || []).includes(u.id) };
   });
   for (const m of edits.manual || []) {
     list.push({ id: m.id, spool_id: m.spool_id, weight_used: m.grams, print_name: m.print_name, printer_id: m.printer_id,
@@ -1641,8 +1642,25 @@ function openJobEdit(job) {
     rollPick(f.addRoll);
   }
   $("#jobError").textContent = "";
+  $("#jobDelete").classList.toggle("hidden", !!(a || job.manualNew || !job.items.length));
   $("#jobDialog").showModal();
 }
+
+$("#jobDelete").addEventListener("click", async () => {
+  const job = editJob;
+  if (!job) return;
+  const grams = job.items.reduce((n, u) => n + (u.weight_used || 0), 0);
+  const ok = await confirmDelete("Druck löschen", `<p><b>${esc(job.print_name || "Druck")}</b> · ${fmtDateTime(job.created_at)}</p>
+    <p class="confirmNote">Der Druck verschwindet aus dem Verbrauch. Die ${Math.round(grams)} g gehen zurück auf ${job.items.length === 1 ? "die Rolle" : `die ${job.items.length} Rollen`}. In Bambuddys Archiv bleibt der Druck stehen.</p>`,
+  `${esc(job.print_name || "Der Druck")} wird aus dem Verbrauch gelöscht.`);
+  if (!ok) return;
+  $("#jobDialog").close();
+  const items = job.items.map((u) => (u.manual ? { manual_id: u.id } : { usage_id: u.id, spool_id: u.spool_id }));
+  run(async () => {
+    await api("usage-edits", { method: "POST", body: JSON.stringify({ delete_job: items }) });
+    toast(`${job.print_name || "Druck"} gelöscht, ${Math.round(grams)} g zurückgebucht`);
+  });
+});
 
 $("#jobForm").addEventListener("submit", async (ev) => {
   if (ev.submitter?.value !== "ok") return;

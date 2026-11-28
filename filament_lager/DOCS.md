@@ -25,6 +25,10 @@ Im Reiter **Benutzer** (nur Admin) ordnest du jedem Benutzer eine Gruppe zu und 
 
 Eine Rolle mit 0 g Rest kommt automatisch ins Archiv, sobald sie keinem Drucker-Platz mehr zugeordnet ist. Danach zählt sie nicht mehr im Lager. Im Reiter **Archiv** findest du alle ausgebuchten Rollen, kannst nach Hersteller und Material filtern, eine volle Rolle derselben Sorte auf die Einkaufsliste setzen oder eine Rolle wiederherstellen. Abschalten lässt sich das automatische Archivieren in der Konfiguration unter **Leere Rollen archivieren**.
 
+## Kalibrierung
+
+Kalibriert der Drucker selbst (z. B. Flussdynamik), bucht Bambuddy die Differenz der AMS-Prozentanzeige ab, die in 10-g-Schritten springt. Die App korrigiert solche Abbuchungen einmalig auf den Wert unter **Gramm pro Kalibrierung** (Standard 2 g). Mit 0 wird gar nichts abgebucht.
+
 ## RFID-Rollen
 
 Neue Rollen zuerst in Filament-Lager erfassen, dann ins AMS stecken. Die App ordnet den Chip innerhalb einer Minute der Lager-Rolle zu, damit nichts doppelt gezählt wird. In Bambuddy muss „Unbekannte RFID-Spulen automatisch hinzufügen“ eingeschaltet sein.

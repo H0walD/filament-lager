@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.10.2
+
+- Reiter Verbrauch: Im Fenster „✎ Korrigieren“ gibt es „Druck löschen“. Der Druck verschwindet aus dem Verbrauch, das Filament geht zurück auf die Rolle(n); mit zwei Bestätigungen. In Bambuddys Archiv bleibt der Druck stehen
+- Kalibrierung des Druckers (z. B. auto_cali_for_user_param): Bambuddy bucht dafür die Differenz der AMS-Prozentanzeige ab, oft 10 g oder mehr. Die App korrigiert solche Abbuchungen jetzt automatisch einmalig auf 2 g (einstellbar unter „Gramm pro Kalibrierung“) und schreibt die Differenz der Rolle gut. Auch schon vorhandene Kalibrier-Abbuchungen werden beim ersten Start korrigiert. Danach lässt sich der Wert wie gewohnt mit „✎ Korrigieren“ ändern
+- Wurde eine Rolle nur durch eine Kalibrierung leer und deshalb archiviert, kommt sie nach der Korrektur automatisch ins Lager zurück
+
 ## 1.10.1
 
 - Unter ☰ hat jede Rolle den Knopf „Ins Archiv“: genau diese Rolle ausbuchen, wiederherstellbar im Reiter Archiv

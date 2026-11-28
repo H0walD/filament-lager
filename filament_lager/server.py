@@ -933,6 +933,7 @@ def load_usage_edits():
     data.setdefault("edits", {})
     data.setdefault("manual", [])
     data.setdefault("dismissed", [])
+    data.setdefault("hidden", [])
     return data
 
 
@@ -964,6 +965,21 @@ def apply_usage_edit(req):
         aid = int(req["dismiss"])
         if aid not in data["dismissed"]:
             data["dismissed"] = (data["dismissed"] + [aid])[-500:]
+        save_usage_edits(data)
+        return data
+    if req.get("delete_job") is not None:
+        # Ganzen Druck löschen: jede Abbuchung auf 0 g (Filament zurück auf die Rolle) und im Verbrauch ausblenden.
+        # Bambuddy selbst kann Abbuchungen nicht löschen, im Archiv bleibt der Druck stehen.
+        hide = []
+        for item in req["delete_job"]:
+            if item.get("manual_id"):
+                apply_usage_edit({"manual_id": item["manual_id"], "grams": 0})
+            else:
+                apply_usage_edit({"usage_id": item["usage_id"], "spool_id": item["spool_id"], "grams": 0})
+                hide.append(int(item["usage_id"]))
+        # Jeder Schritt oben liest und speichert die Datei selbst, deshalb erst danach ausblenden.
+        data = load_usage_edits()
+        data["hidden"] = (data["hidden"] + [u for u in hide if u not in data["hidden"]])[-1000:]
         save_usage_edits(data)
         return data
     grams = float(req.get("grams"))
@@ -1293,6 +1309,64 @@ def archive_empty_once():
     save_auto_archived(log)
 
 
+# Druckereigene Kalibrier-Jobs, gleiche Liste wie in Bambuddy (utils/print_jobs.py).
+CALIBRATION_JOBS = {"auto_cali_for_user", "auto_cali_for_user_param", "auto_pa_line_calib_mode", "pa_line_calib_mode", "pa_pattern_calib_mode"}
+
+
+def is_calibration(name):
+    n = (name or "").strip().replace("\\", "/").rsplit("/", 1)[-1].lower()
+    for suffix in (".gcode.3mf", ".gcode", ".3mf"):
+        if n.endswith(suffix):
+            n = n[: -len(suffix)]
+            break
+    return n in CALIBRATION_JOBS
+
+
+def fix_calibration_once():
+    """Abbuchungen von Kalibrier-Jobs auf eine feste kleine Menge korrigieren.
+
+    Bambuddy bucht dafür die Differenz der AMS-Prozentanzeige ab, und die springt in 10-g-Schritten.
+    Jede Abbuchung wird nur einmal angefasst, danach gilt, was du von Hand einträgst.
+    """
+    opts = load_options()
+    if not opts.get("api_key"):
+        return
+    grams = float(opts.get("kalibrierung_gramm", 2))
+    if grams < 0:
+        return
+    usage = bambuddy("GET", "inventory/usage?limit=200") or []
+    with USAGE_LOCK:
+        data = load_usage_edits()
+        done = set(data.get("auto_cali", []))
+        todo = [u for u in usage if u.get("id") not in done and u.get("spool_id") and is_calibration(u.get("print_name"))]
+        for u in todo:
+            current = data["edits"].get(str(u["id"]), u.get("weight_used") or 0)
+            if current > grams:
+                try:
+                    data = apply_usage_edit({"usage_id": u["id"], "spool_id": u["spool_id"], "grams": grams})
+                except (LookupError, urllib.error.URLError, OSError) as e:
+                    print(f"Kalibrierung {u['id']} nicht korrigiert: {e}")
+                    continue
+                print(f"Kalibrierung {u['id']} ({u.get('print_name')}): {current:g} g auf {grams:g} g korrigiert")
+                restore_if_refilled(u["spool_id"])
+            data.setdefault("auto_cali", []).append(u["id"])
+            data["auto_cali"] = data["auto_cali"][-500:]
+            save_usage_edits(data)
+
+
+def restore_if_refilled(spool_id):
+    # War die Rolle nur wegen der Kalibrierung leer und wurde deshalb automatisch archiviert, kommt sie zurück.
+    log = load_auto_archived()
+    if str(spool_id) not in log:
+        return
+    s = bambuddy("GET", f"inventory/spools/{spool_id}")
+    if s.get("archived_at") and (s.get("weight_used") or 0) < (s.get("label_weight") or 0):
+        bambuddy("POST", f"inventory/spools/{spool_id}/restore")
+        log.pop(str(spool_id), None)
+        save_auto_archived(log)
+        print(f"Rolle {spool_id} wieder im Lager, nach Korrektur der Kalibrierung nicht mehr leer")
+
+
 def reconcile_loop():
     while True:
         try:
@@ -1300,6 +1374,11 @@ def reconcile_loop():
                 reconcile_once()
         except Exception as e:  # der Abgleich darf den Server nie stoppen
             print(f"Abgleich-Fehler: {e}")
+        # Erst Kalibrierungen korrigieren, sonst würde eine dadurch leere Rolle archiviert.
+        try:
+            fix_calibration_once()
+        except Exception as e:
+            print(f"Fehler beim Korrigieren von Kalibrierungen: {e}")
         try:
             archive_empty_once()
         except Exception as e:

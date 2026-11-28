@@ -17,3 +17,6 @@ configuration:
   leere_rollen_archivieren:
     name: Leere Rollen archivieren
     description: Rollen mit 0 g kommen automatisch ins Archiv, sobald sie keinem Drucker-Platz mehr zugeordnet sind.
+  kalibrierung_gramm:
+    name: Gramm pro Kalibrierung
+    description: Abbuchungen der druckereigenen Kalibrierung (z. B. auto_cali_for_user_param) werden einmalig auf diese Menge korrigiert.

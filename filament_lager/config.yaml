@@ -1,5 +1,5 @@
 name: Filament-Lager
-version: "1.10.1"
+version: "1.10.2"
 slug: filament_lager
 description: Übersichtliche Filament-Lagerverwaltung für Bambuddy mit Einkaufsliste, Hersteller-Logos und Benutzerrechten
 url: https://github.com/H0walD/filament-lager
@@ -21,6 +21,7 @@ options:
   benutzer: []
   standard_recht: ansehen
   leere_rollen_archivieren: true
+  kalibrierung_gramm: 2
 schema:
   bambuddy_url: url
   api_key: password
@@ -29,3 +30,4 @@ schema:
       recht: list(kein|ansehen|erfassen|bearbeiten|admin)
   standard_recht: list(kein|ansehen|erfassen|bearbeiten|admin)
   leere_rollen_archivieren: bool
+  kalibrierung_gramm: int(0,50)

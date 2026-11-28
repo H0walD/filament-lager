@@ -17,3 +17,6 @@ configuration:
   leere_rollen_archivieren:
     name: Archive empty spools
     description: Spools with 0 g left are archived automatically as soon as they are no longer assigned to a printer slot.
+  kalibrierung_gramm:
+    name: Grams per calibration
+    description: Usage charged for the printer's own calibration (e.g. auto_cali_for_user_param) is corrected once to this amount.
