@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.10.3
+
+- Verbrauch wurde nicht mehr abgebucht, wenn eine Chip-Rolle (Bambu-RFID) neu eingelegt wurde: Seit Bambuddy 1.4.0 legt Bambuddy dafür keine eigene Rolle mehr an, sondern fragt nach, welche Lager-Rolle es ist, sobald mehrere passen und eine davon angebrochen ist. Bis zur Antwort bleibt der Platz ohne Zuordnung und kein Gramm wird abgezogen. Die App zeigt solche Plätze jetzt orange als „Chip-Rolle ohne Zuordnung“ und im Hinweis „Rolle im Drucker ohne Zuordnung“
+- „Lager-Rolle zuordnen“ auf einem Chip-Platz verknüpft den Chip gleich mit der gewählten Lager-Rolle, damit Bambuddy sie beim nächsten Einlegen selbst erkennt
+
 ## 1.10.2
 
 - Reiter Verbrauch: Im Fenster „✎ Korrigieren“ gibt es „Druck löschen“. Der Druck verschwindet aus dem Verbrauch, das Filament geht zurück auf die Rolle(n); mit zwei Bestätigungen. In Bambuddys Archiv bleibt der Druck stehen

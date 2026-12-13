@@ -317,7 +317,7 @@ def required_perm(method, path, body=None):
         rel = path[len("/api/inventory/"):]
         if rel.startswith("shopping-list"):
             return "shop_edit"
-        if rel.startswith("assignments"):
+        if rel.startswith("assignments") or (method == "PATCH" and re.fullmatch(r"spools/\d+/link-tag", rel)):
             return "printer"
         if method == "POST" and rel in ("spools", "spools/bulk"):
             return "rolls_add"
@@ -1159,6 +1159,9 @@ def slot_entry(printer, ams_id, tray_id, tray, name):
         "ams_id": ams_id, "tray_id": tray_id, "name": name,
         "present": bool(present), "chip": not (no_chip(tray.get("tag_uid")) and no_chip(tray.get("tray_uuid"))),
         "type": tray.get("tray_sub_brands") or tray.get("tray_type") or "", "rgba": tray.get("tray_color") or "",
+        # Für „Lager-Rolle zuordnen“ bei Chip-Rollen: den Chip gleich mit an die Lager-Rolle hängen.
+        "tag_uid": "" if no_chip(tray.get("tag_uid")) else tray.get("tag_uid"),
+        "tray_uuid": "" if no_chip(tray.get("tray_uuid")) else tray.get("tray_uuid"),
     }
 
 

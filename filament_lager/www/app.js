@@ -1762,11 +1762,13 @@ function dot(rgba, size = 22) {
 }
 
 function unassignedSlots() {
-  // Belegt, ohne Chip und keiner Lager-Rolle zugeordnet: hier zieht Bambuddy keinen Verbrauch ab.
+  // Belegt und keiner Lager-Rolle zugeordnet: hier zieht Bambuddy keinen Verbrauch ab.
+  // Seit Bambuddy 1.4.0 gilt das auch für Chip-Rollen: Passen mehrere Lager-Rollen und ist eine davon angebrochen,
+  // fragt Bambuddy nach und lässt den Platz bis zur Antwort ohne Zuordnung.
   // Die externe Spule zählt nur bei Druckern ohne AMS (z. B. A1 Mini ohne AMS lite): Dort ist sie die einzige Quelle.
   // Bei Druckern mit AMS meldet sie ohne Sensor nur den zuletzt eingestellten Filamenttyp, auch wenn keine Rolle hängt.
   const hasAms = new Set(allSlots().filter((x) => x.ams_id !== 255).map((x) => x.printer_id));
-  return allSlots().filter((x) => x.connected && x.present && !x.chip && (x.ams_id !== 255 || !hasAms.has(x.printer_id)) && !assignmentAt(x));
+  return allSlots().filter((x) => x.connected && x.present && (x.ams_id !== 255 || !hasAms.has(x.printer_id)) && !assignmentAt(x));
 }
 
 function renderSlotBox() {
@@ -1775,7 +1777,7 @@ function renderSlotBox() {
   if (!open.length || !has("tab_stock")) return box.classList.add("hidden");
   box.innerHTML = `<h3>Rolle im Drucker ohne Zuordnung</h3>
     <p class="muted">Ohne Zuordnung wird der Verbrauch dieser Rollen nicht vom Lager abgezogen.</p>` +
-    open.map((x) => `<div class="chipRow unclear">${dot(x.rgba)}<span><b>${esc(fullSlotLabel(x))}</b>${x.type ? " · " + esc(x.type) : ""}</span>
+    open.map((x) => `<div class="chipRow unclear">${dot(x.rgba)}<span><b>${esc(fullSlotLabel(x))}</b>${x.type ? " · " + esc(x.type) : ""}${x.chip ? " · Chip-Rolle, Bambuddy wartet auf die Auswahl der Lager-Rolle" : ""}</span>
       <button class="primary need-printer" data-act="assignSlot" data-slot="${x.printer_id}:${x.ams_id}:${x.tray_id}">Lager-Rolle zuordnen</button></div>`).join("");
   box.classList.remove("hidden");
 }
@@ -1911,9 +1913,9 @@ function renderPrinterBox() {
         <span class="muted">${kg(remaining(s))}${hasChip(s) ? " · Chip" : ""}</span></span>`;
       if (g) { act = `data-act="rolls" data-key="${esc(g.key)}"`; title = "Rollen dieser Sorte ansehen"; }
     } else if (x.present) {
-      cls = x.chip ? "" : "open";
+      cls = "open";
       body = `${dot(x.rgba, 26)}<span class="slotText"><b>${esc(x.type || "Unbekannt")}</b>
-        <span class="${x.chip ? "muted" : "warnText"}">${x.chip ? "Chip-Rolle" : "ohne Zuordnung"}</span></span>`;
+        <span class="warnText">${x.chip ? "Chip-Rolle ohne Zuordnung" : "ohne Zuordnung"}</span></span>`;
       if (canLoad) { act = `data-act="assignSlot" data-slot="${x.printer_id}:${x.ams_id}:${x.tray_id}"`; title = "Lager-Rolle zuordnen"; }
     } else {
       cls = "free";
@@ -1950,6 +1952,15 @@ async function assignRoll(spool, slot) {
   const old = state.slotOf?.get(spool.id);
   if (old) await api(`api/inventory/assignments/${old.printer_id}/${old.ams_id}/${old.tray_id}`, { method: "DELETE" });
   await api("api/inventory/assignments", { method: "POST", body: JSON.stringify({ spool_id: spool.id, printer_id: slot.printer_id, ams_id: slot.ams_id, tray_id: slot.tray_id }) });
+  // Chip-Rolle im Platz, Lager-Rolle noch ohne Chip: Chip verknüpfen, damit Bambuddy die Rolle beim nächsten Einlegen selbst erkennt
+  // und nicht wieder nachfragt. Klappt das nicht (z. B. Chip hängt schon an einer anderen Rolle), bleibt die Zuordnung trotzdem.
+  if (slot.chip && !hasChip(spool) && (slot.tag_uid || slot.tray_uuid)) {
+    try {
+      await api(`api/inventory/spools/${spool.id}/link-tag`, { method: "PATCH", body: JSON.stringify({ tag_uid: slot.tag_uid || null, tray_uuid: slot.tray_uuid || null }) });
+    } catch (e) {
+      console.warn("Chip nicht verknüpft:", e);
+    }
+  }
 }
 
 $("#loadForm").addEventListener("submit", async (ev) => {
