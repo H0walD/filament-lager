@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.10.4
+
+- Neu eingelegte Chip-Rollen werden wieder automatisch erkannt und abgebucht: Lässt Bambuddy einen Chip-Platz ohne Zuordnung (weil mehrere Lager-Rollen passen und eine angebrochen ist), ordnet die App selbst zu. Sie nimmt die älteste noch nicht angebrochene passende Lager-Rolle und verknüpft den Chip damit, so wie es vor Bambuddy 1.4.0 lief. Passt keine unangebrochene und mehr als eine angebrochene, bleibt der orange Hinweis zum Zuordnen von Hand
+
 ## 1.10.3
 
 - Verbrauch wurde nicht mehr abgebucht, wenn eine Chip-Rolle (Bambu-RFID) neu eingelegt wurde: Seit Bambuddy 1.4.0 legt Bambuddy dafür keine eigene Rolle mehr an, sondern fragt nach, welche Lager-Rolle es ist, sobald mehrere passen und eine davon angebrochen ist. Bis zur Antwort bleibt der Platz ohne Zuordnung und kein Gramm wird abgezogen. Die App zeigt solche Plätze jetzt orange als „Chip-Rolle ohne Zuordnung“ und im Hinweis „Rolle im Drucker ohne Zuordnung“

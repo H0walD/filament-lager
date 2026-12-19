@@ -1159,6 +1159,7 @@ def slot_entry(printer, ams_id, tray_id, tray, name):
         "ams_id": ams_id, "tray_id": tray_id, "name": name,
         "present": bool(present), "chip": not (no_chip(tray.get("tag_uid")) and no_chip(tray.get("tray_uuid"))),
         "type": tray.get("tray_sub_brands") or tray.get("tray_type") or "", "rgba": tray.get("tray_color") or "",
+        "material": tray.get("tray_type") or "",
         # Für „Lager-Rolle zuordnen“ bei Chip-Rollen: den Chip gleich mit an die Lager-Rolle hängen.
         "tag_uid": "" if no_chip(tray.get("tag_uid")) else tray.get("tag_uid"),
         "tray_uuid": "" if no_chip(tray.get("tray_uuid")) else tray.get("tray_uuid"),
@@ -1263,6 +1264,64 @@ def reconcile_once():
                                               "rgba": target.get("rgba") or chip.get("rgba"), "time": time.time()})
         print(f"Chip-Rolle {chip['id']} mit Lager-Rolle {target['id']} zusammengeführt ({describe(target)})")
     data["unclear"] = unclear
+    save_merges(data)
+
+
+def assign_chip_slots_once():
+    """Neu eingelegte Chip-Rollen selbst einer Lager-Rolle zuordnen.
+
+    Seit Bambuddy 1.4.0 bleibt ein Platz mit unbekanntem Chip ohne Zuordnung, sobald mehrere Lager-Rollen passen
+    und eine davon angebrochen ist. Bambuddy fragt dann im Browser nach; wer das nicht sieht, bekommt nichts abgebucht.
+    Ein Chip, den Bambuddy noch nie gesehen hat, gehört fast immer zu einer neuen, noch nicht angebrochenen Rolle.
+    Deshalb: älteste unbenutzte passende Lager-Rolle nehmen, Chip verknüpfen, Platz zuordnen.
+    Passt keine unbenutzte, aber genau eine angebrochene, dann diese. Sonst bleibt es beim Hinweis in der App.
+    """
+    if not load_options().get("api_key"):
+        return
+    try:
+        assignments = bambuddy("GET", "inventory/assignments")
+    except (urllib.error.URLError, OSError):
+        return
+    if not isinstance(assignments, list):
+        return
+    taken = {(a.get("printer_id"), a.get("ams_id"), a.get("tray_id")) for a in assignments}
+    open_slots = []
+    for p in printer_slots()["printers"]:
+        for x in p["slots"]:
+            if p.get("connected") and x["present"] and x["chip"] and (x["printer_id"], x["ams_id"], x["tray_id"]) not in taken:
+                open_slots.append(x)
+    if not open_slots:
+        return
+    all_spools = bambuddy("GET", "inventory/spools") or []
+    data = load_merges()
+    for x in open_slots:
+        tags = {squash(t) for t in (x.get("tag_uid"), x.get("tray_uuid")) if t}
+        known = [s for s in all_spools if tags & {squash(s.get("tag_uid")), squash(s.get("tray_uuid"))}]
+        if known:
+            # Chip gehört schon einer Rolle (aktiv: Bambuddy ordnet selbst zu; archiviert: leere Rolle steckt noch).
+            continue
+        chip = {"brand": "Bambu Lab", "material": x.get("material") or x.get("type"), "subtype": x.get("type"), "rgba": x.get("rgba")}
+        cands = [s for s in all_spools if not s.get("archived_at") and not has_tag(s) and same_filament(chip, s)
+                 and s["id"] not in {a.get("spool_id") for a in assignments}]
+        fresh = sorted((s for s in cands if (s.get("weight_used") or 0) < 1), key=lambda s: (s.get("created_at") or "", s["id"]))
+        target = fresh[0] if fresh else (cands[0] if len(cands) == 1 else None)
+        if not target:
+            continue
+        try:
+            bambuddy("PATCH", f"inventory/spools/{target['id']}/link-tag",
+                     {"tag_uid": x.get("tag_uid") or None, "tray_uuid": x.get("tray_uuid") or None})
+        except urllib.error.HTTPError as e:
+            print(f"Chip an Rolle {target['id']} nicht verknüpft: {e}")
+        try:
+            bambuddy("POST", "inventory/assignments", {"spool_id": target["id"], "printer_id": x["printer_id"],
+                                                       "ams_id": x["ams_id"], "tray_id": x["tray_id"]})
+        except (urllib.error.URLError, OSError) as e:
+            print(f"Rolle {target['id']} nicht zugeordnet: {e}")
+            continue
+        assignments.append({"spool_id": target["id"], "printer_id": x["printer_id"], "ams_id": x["ams_id"], "tray_id": x["tray_id"]})
+        data.setdefault("merged", []).append({"chip_id": -int(time.time() * 1000), "stock_id": target["id"], "name": describe(target),
+                                              "rgba": target.get("rgba"), "time": time.time()})
+        print(f"Chip-Rolle in {x['printer']} {x['name']} der Lager-Rolle {target['id']} zugeordnet ({describe(target)})")
     save_merges(data)
 
 
@@ -1377,6 +1436,11 @@ def reconcile_loop():
                 reconcile_once()
         except Exception as e:  # der Abgleich darf den Server nie stoppen
             print(f"Abgleich-Fehler: {e}")
+        try:
+            with RECONCILE_LOCK:
+                assign_chip_slots_once()
+        except Exception as e:
+            print(f"Fehler beim Zuordnen von Chip-Rollen: {e}")
         # Erst Kalibrierungen korrigieren, sonst würde eine dadurch leere Rolle archiviert.
         try:
             fix_calibration_once()
